@@ -1,0 +1,140 @@
+budget-tracker/
+│── app.py
+│── requirements.txt
+│── finance.db  (created automatically when you run it)
+│── templates/
+│    ├── base.html
+│    ├── dashboard.html
+│    └── add.html
+│── static/
+     └── style.css
+from flask import Flask, render_template, request, redirect, url_for
+from flask_sqlalchemy import SQLAlchemy
+from datetime import datetime
+
+app = Flask(__name__)
+app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///finance.db"
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+db = SQLAlchemy(app)
+
+class Entry(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    type = db.Column(db.String(20))  # income, spending, savings
+    amount = db.Column(db.Float, nullable=False)
+    category = db.Column(db.String(50), nullable=False)
+    date = db.Column(db.Date, default=datetime.utcnow)
+
+with app.app_context():
+    db.create_all()
+
+@app.route("/")
+def dashboard():
+    entries = Entry.query.order_by(Entry.date.desc()).all()
+    totals = {"income": 0, "spending": 0, "savings": 0}
+    for e in entries:
+        totals[e.type] += e.amount
+    balance = totals["income"] - totals["spending"] + totals["savings"]
+    return render_template("dashboard.html", entries=entries, totals=totals, balance=balance)
+
+@app.route("/add", methods=["GET", "POST"])
+def add():
+    if request.method == "POST":
+        new_entry = Entry(
+            type=request.form["type"],
+            amount=float(request.form["amount"]),
+            category=request.form["category"],
+            date=datetime.strptime(request.form["date"], "%Y-%m-%d")
+        )
+        db.session.add(new_entry)
+        db.session.commit()
+        return redirect(url_for("dashboard"))
+    return render_template("add.html")
+
+if __name__ == "__main__":
+    app.run(debug=True)
+flask
+flask_sqlalchemy
+gunicorn
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Budget Tracker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <h1>Budget Tracker</h1>
+    <nav>
+      <a href="{{ url_for('dashboard') }}">Dashboard</a> |
+      <a href="{{ url_for('add') }}">Add Entry</a>
+    </nav>
+    <hr>
+    {% block content %}{% endblock %}
+  </div>
+</body>
+</html>
+{% extends "base.html" %}
+{% block content %}
+<h2>Dashboard</h2>
+<p><b>Total Income:</b> ${{ totals["income"] }}</p>
+<p><b>Total Spending:</b> ${{ totals["spending"] }}</p>
+<p><b>Total Savings:</b> ${{ totals["savings"] }}</p>
+<p><b>Balance:</b> ${{ balance }}</p>
+
+<h3>All Entries</h3>
+<ul>
+  {% for e in entries %}
+    <li>{{ e.date.strftime("%Y-%m-%d") }} — {{ e.type }} — ${{ e.amount }} ({{ e.category }})</li>
+  {% endfor %}
+</ul>
+{% endblock %}
+{% extends "base.html" %}
+{% block content %}
+<h2>Add Entry</h2>
+<form method="POST">
+  <label>Type:</label>
+  <select name="type">
+    <option value="income">Income</option>
+    <option value="spending">Spending</option>
+    <option value="savings">Savings</option>
+  </select><br><br>
+
+  <label>Amount:</label>
+  <input type="number" step="0.01" name="amount" required><br><br>
+
+  <label>Category:</label>
+  <input type="text" name="category" required><br><br>
+
+  <label>Date:</label>
+  <input type="date" name="date" required><br><br>
+
+  <button type="submit">Add Entry</button>
+</form>
+{% endblock %}
+body {
+  font-family: Arial, sans-serif;
+  background: #f4f4f9;
+}
+.container {
+  max-width: 700px;
+  margin: 20px auto;
+  background: white;
+  padding: 20px;
+  border-radius: 8px;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+}
+nav a {
+  margin-right: 10px;
+  text-decoration: none;
+  color: #007BFF;
+}
+nav a:hover {
+  text-decoration: underline;
+}
+button {
+  padding: 8px 14px;
+  background: #007BFF;
+  color: white;
+  border: none;
+  border-radius: 5px;
+}
